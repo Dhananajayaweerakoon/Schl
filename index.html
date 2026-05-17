@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Student Manager</title>
+    <style>
+        body { font-family: Arial, sans-serif; padding: 20px; background-color: #f9f9f9; }
+        .container { display: flex; gap: 20px; margin-bottom: 20px; }
+        .form-section { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); width: 300px; }
+        input { display: block; margin-bottom: 12px; width: 90%; padding: 8px; border: 1px solid #ccc; border-radius: 4px; }
+        button { padding: 10px; border: none; border-radius: 4px; cursor: pointer; color: white; width: 100%; font-weight: bold; }
+        .btn-blue { background: #007bff; }
+        .btn-green { background: #28a745; }
+        .btn-update { background: #ffc107; color: black; padding: 5px 10px; width: auto; margin-right: 5px; }
+        .btn-delete { background: #dc3545; padding: 5px 10px; width: auto; }
+        table { border-collapse: collapse; width: 100%; max-width: 900px; background: white; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        th, td { border: 1px solid #ddd; padding: 12px; text-align: left; }
+        th { background-color: #343a40; color: white; }
+    </style>
+</head>
+<body>
+
+    <h1>Student Manager</h1>
+
+    <div class="container">
+        <div class="form-section">
+            <h3>Add New Student</h3>
+            <input type="number" id="indexInput" placeholder="Index Number" />
+            <input type="text" id="nameInput" placeholder="Student Name" />
+            <input type="text" id="classInput" placeholder="Class (e.g., Grade 10)" />
+            <button class="btn-blue" onclick="addStudent()">Save Student</button>
+        </div>
+
+        <div class="form-section">
+            <h3>Add Mark for Student</h3>
+            <input type="number" id="markIndexInput" placeholder="Student's Index Number" />
+            <input type="text" id="subjectInput" placeholder="Subject (e.g., Math)" />
+            <input type="number" id="scoreInput" placeholder="Score (0-100)" />
+            <button class="btn-green" onclick="addMark()">Save Mark</button>
+        </div>
+    </div>
+
+    <h3>Student List</h3>
+    <table>
+        <thead>
+            <tr>
+                <th>Index</th>
+                <th>Name</th>
+                <th>Class</th>
+                <th>Marks</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody id="studentTableBody">
+            </tbody>
+    </table>
+
+    <script>
+        // API URL (Ensure this matches your running terminal port)
+        const API_URL = "http://localhost:5086";
+
+        // 1. READ: Fetch students and render the table
+        async function loadStudents() {
+            try {
+                const response = await fetch(`${API_URL}/Students`);
+                const students = await response.json();
+                
+                const tableBody = document.getElementById('studentTableBody');
+                tableBody.innerHTML = ""; 
+
+                students.forEach(student => {
+                    const marksText = student.marks.map(m => 
+                        `${m.subject}: ${m.score} 
+                        <a href="#" style="color: blue; text-decoration: none; font-size: 12px; margin-left: 10px;" onclick="updateMark(${m.id}, '${m.subject}', ${m.score})">[Edit]</a>
+                        <a href="#" style="color: red; text-decoration: none; font-size: 12px;" onclick="deleteMark(${m.id})">[X]</a>`
+                    ).join('<br>') || '<i>No marks</i>';
+
+                    const tr = document.createElement('tr');
+                    tr.innerHTML = `
+                        <td>${student.indexnumber}</td>
+                        <td>${student.name}</td>
+                        <td>${student.class}</td>
+                        <td>${marksText}</td>
+                        <td>
+                            <button class="btn-update" onclick="updateStudent(${student.indexnumber}, '${student.name}', '${student.class}')">Update Student</button>
+                            <button class="btn-delete" onclick="deleteStudent(${student.indexnumber})">Delete Student</button>
+                        </td>
+                    `;
+                    tableBody.appendChild(tr);
+                });
+            } catch (error) {
+                console.error("Error loading students. Is the API running?", error);
+            }
+        }
+
+        // --- NEW FUNCTIONS TO HANDLE MARKS ---
+
+        async function updateMark(markId, currentSubject, currentScore) {
+            const newSubject = prompt("Enter new subject:", currentSubject);
+            if (newSubject === null) return; 
+
+            const newScore = prompt("Enter new score:", currentScore);
+            if (newScore === null) return;
+
+            const updatedMark = {
+                id: markId,
+                subject: newSubject,
+                score: parseInt(newScore)
+            };
+
+            await fetch(`${API_URL}/marks/${markId}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(updatedMark)
+            });
+            
+            loadStudents(); 
+        }
+
+        async function deleteMark(markId) {
+            if (!confirm(`Are you sure you want to delete this mark?`)) return;
+
+            await fetch(`${API_URL}/marks/${markId}`, {
+                method: 'DELETE'
+            });
+            
+            loadStudents(); 
+        }
+
+        // --- EXISTING FUNCTIONS FOR STUDENTS ---
+
+        async function addStudent() {
+            const newStudent = {
+                indexnumber: parseInt(document.getElementById('indexInput').value), 
+                name: document.getElementById('nameInput').value,
+                class: document.getElementById('classInput').value
+            };
+
+            const response = await fetch(`${API_URL}/Students`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(newStudent)
+            });
+
+            if (response.ok) {
+                document.getElementById('indexInput').value = '';
+                document.getElementById('nameInput').value = '';
+                document.getElementById('classInput').value = '';
+                loadStudents(); 
+            }
+        }
+
+        async function addMark() {
+            const newMark = {
+                indexNumber: parseInt(document.getElementById('markIndexInput').value),
+                subject: document.getElementById('subjectInput').value,
+                score: parseInt(document.getElementById('scoreInput').value)
+            };
+
+            const response = await fetch(`${API_URL}/marks`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(newMark)
+            });
+
+            if (response.ok) {
+                document.getElementById('markIndexInput').value = '';
+                document.getElementById('subjectInput').value = '';
+                document.getElementById('scoreInput').value = '';
+                loadStudents(); 
+            }
+        }
+
+        async function updateStudent(id, currentName, currentClass) {
+            const newName = prompt("Enter new name:", currentName);
+            if (newName === null) return; 
+
+            const newClass = prompt("Enter new class:", currentClass);
+            if (newClass === null) return;
+
+            const updatedData = {
+                indexnumber: id,
+                name: newName,
+                class: newClass
+            };
+
+            await fetch(`${API_URL}/Students/${id}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(updatedData)
+            });
+            
+            loadStudents();
+        }
+
+        async function deleteStudent(id) {
+            if (!confirm(`Are you sure you want to delete Student #${id}?`)) return;
+
+            await fetch(`${API_URL}/Students/${id}`, {
+                method: 'DELETE'
+            });
+            
+            loadStudents();
+        }
+
+        // Load data on startup
+        loadStudents();
+    </script>
+</body>
+</html>
